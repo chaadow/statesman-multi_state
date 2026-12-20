@@ -118,6 +118,65 @@ module Statesman
         assert_equal current_state, order.user_status_current_state
       end
 
+      test 'save_with_state does not transition when a model validation fails' do
+        order = Order.create!
+        order.user_status_current_state # writes the initial transition
+        assert_equal ['user_pending'], user_status_states(order)
+
+        order.force_invalid = true
+        order.user_status_state_form = 'processed'
+
+        assert_equal false, order.save_with_state
+        assert_includes order.errors.details[:base], { error: :invalid }
+        assert_equal ['user_pending'], user_status_states(order)
+        assert_equal :user_pending, Order.find(order.id).user_status_current_state.to_sym
+      end
+
+      test 'save_with_state does not transition when a model validation fails on a new record' do
+        order = Order.new(force_invalid: true)
+        order.user_status_state_form = 'processed'
+
+        assert_equal false, order.save_with_state
+        refute order.persisted?
+        assert_equal 0, UserStatusOrderTransition.count
+      end
+
+      test 'save_with_state plays exactly one transition after a failed save is fixed' do
+        order = Order.create!
+        order.user_status_current_state # writes the initial transition
+
+        order.force_invalid = true
+        order.user_status_state_form = 'processed'
+        refute order.save_with_state(attempt: 1)
+
+        order.force_invalid = false
+        assert order.save_with_state(attempt: 2)
+
+        transitions = UserStatusOrderTransition.where(order:).order(:sort_key)
+        assert_equal %w[user_pending processed], transitions.pluck(:to_state)
+        assert_equal({ 'attempt' => 2 }, transitions.last.metadata)
+        assert_equal :processed, Order.find(order.id).user_status_current_state.to_sym
+      end
+
+      test 'save_with_state drops transitions registered by other state machines when one transition is invalid' do
+        order = Order.create!
+        order.foreign_key_status_current_state # writes the initial transition
+
+        # foreign_key_status is declared last, so its save_with_state runs first and
+        # reaches the other machines through `super`; user_status rejects the transition.
+        order.foreign_key_status_state_form = 'processed'
+        order.user_status_state_form = 'not_a_state'
+        refute order.save_with_state(attempt: 1)
+        assert_equal ['user_pending'], ForeignKeyStatusOrderTransition.where(order:).pluck(:to_state)
+
+        order.user_status_state_form = order.user_status_current_state
+        assert order.save_with_state(attempt: 2)
+
+        transitions = ForeignKeyStatusOrderTransition.where(order:).order(:sort_key)
+        assert_equal %w[user_pending processed], transitions.pluck(:to_state)
+        assert_equal({ 'attempt' => 2 }, transitions.last.metadata)
+      end
+
       test 'reload resets state machines so current_state reflects DB changes from another instance' do
         order = Order.create!
 
@@ -224,6 +283,10 @@ module Statesman
       end
 
       private
+
+      def user_status_states(order)
+        UserStatusOrderTransition.where(order:).order(:sort_key).pluck(:to_state)
+      end
 
       def statuses
         %i[user_status admin_status]
