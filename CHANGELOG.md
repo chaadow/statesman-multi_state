@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
+
+## [0.3.3] - 2026-12-21
   - Fix `save_with_state` writing the transitions even when the save failed (e.g. a
     model validation error): transitions are now played only when `save` returns
     true. Pending transitions are also discarded after every call, so a failed call
