@@ -10,4 +10,8 @@ class Order < ApplicationRecord
   has_one_state_machine :foreign_key_status, state_machine_klass: 'UserStatusOrderStateMachine',
                                              transition_klass: 'ForeignKeyStatusOrderTransition',
                                              transition_foreign_key: 'custom_fk_id'
+
+  # Test-only switch to make a model validation fail on demand.
+  attribute :force_invalid, :boolean, default: false
+  validate { errors.add(:base, :invalid) if force_invalid }
 end

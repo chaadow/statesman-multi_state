@@ -120,14 +120,20 @@ module Statesman
                     end
                   end
 
+                  # With several state machines, each one's save_with_state registers its
+                  # transition and calls the next through `super`; the last one saves the
+                  # record and plays every registered transition, only if the save succeeded.
                   if defined?(super)
                     super
                   else
-                    save.tap do
-                      @registered_callbacks.each(&:call)
-                      @registered_callbacks = []
+                    save.tap do |saved|
+                      @registered_callbacks.each(&:call) if saved
                     end
                   end
+                ensure
+                  # Whatever the outcome (failed save, invalid transition in another state
+                  # machine, exception), drop pending transitions so a later save never replays them.
+                  @registered_callbacks = []
                 end
               METHOD
             end

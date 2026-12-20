@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
+  - Fix `save_with_state` writing the transitions even when the save failed (e.g. a
+    model validation error): transitions are now played only when `save` returns
+    true. Pending transitions are also discarded after every call, so a failed call
+    (failed save, or an invalid transition on another state machine of the same
+    model) is never replayed by the next successful `save_with_state`.
+
 ## [0.3.2] - 2026-11-08
   - Fix the initial transition never being written when the state machine was first
     read before the record was persisted (e.g. `save_with_state`, which compares the
